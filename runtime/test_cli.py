@@ -4,9 +4,10 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
-from runtime.test_client import endpoint, READY, ANSWER, inventory
+from runtime.test_client import endpoint, READY, ANSWER, LOADED, inventory
 from runtime.local import Engine
 
 
@@ -50,6 +51,106 @@ class Commands(unittest.TestCase):
         self.assertEqual(execute().returncode, 2)
         self.assertEqual(execute("--port", "85", "--cpu", "a", "path").returncode, 2)
         self.assertEqual(execute("--cpu", "a", "path", "--loaded").returncode, 2)
+
+    def test_round_trip_hides_prompt_answers_and_identifiers(self):
+        names = ("private-a", "private-b")
+        both = inventory(*({"id": key} for key in names))
+        first = dict(ANSWER, model=names[0])
+        second = dict(ANSWER, model=names[1])
+        with endpoint(both, both, first, both, second, both, first) as (port, calls):
+            result = execute("--port", str(port), "--check-switch", *names)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["sequence"], ["A", "B", "A"])
+        self.assertEqual(report["identity"], "server_reported")
+        self.assertIs(report["repeat_equal"], True)
+        self.assertEqual(report["truncated"], [False, False, False])
+        sent = [body for method, _, body in calls if method == "POST"]
+        self.assertEqual([body["model"] for body in sent], [*names, names[0]])
+        self.assertEqual(len({body["messages"][0]["content"] for body in sent}), 1)
+        for private in (*names, "marche", sent[0]["messages"][0]["content"]):
+            self.assertNotIn(private, result.stdout + result.stderr)
+
+    def test_round_trip_requires_an_explicit_server_id(self):
+        both = inventory({"id": "a"}, {"id": "b"})
+        for answer, code in [
+            ({"choices": ANSWER["choices"]}, "unconfirmed"),
+            (dict(ANSWER, model="b"), "invalid"),
+        ]:
+            with endpoint(both, both, answer) as (port, calls):
+                result = execute("--port", str(port), "--check-switch", "a", "b")
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(
+                    json.loads(result.stdout), {"error": code, "step": "A1"}
+                )
+                self.assertEqual(len(calls), 3)
+
+    def test_round_trip_stops_if_a_model_disappears(self):
+        both = inventory(LOADED, dict(LOADED, id="b"))
+        with endpoint(both, both, ANSWER, READY) as (port, calls):
+            result = execute(
+                "--port", str(port), "--loaded", "--check-switch", "test/model", "b"
+            )
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(
+            json.loads(result.stdout), {"error": "unavailable", "step": "B"}
+        )
+        self.assertEqual([m for m, _, _ in calls], ["GET", "GET", "POST", "GET"])
+
+    def test_preflight_sends_no_prompt_to_an_incomplete_pair(self):
+        with endpoint(READY) as (port, calls):
+            result = execute(
+                "--port", str(port), "--check-switch", "test/model", "missing"
+            )
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(
+            json.loads(result.stdout), {"error": "unavailable", "step": "inventory"}
+        )
+        self.assertEqual(calls, [("GET", "/v1/models", None)])
+
+    def test_duplicate_ids_and_duplicate_files_are_rejected(self):
+        with endpoint() as (port, calls):
+            result = execute("--port", str(port), "--check-switch", "a", "a")
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(calls, [])
+        with tempfile.TemporaryDirectory() as root:
+            for name in (
+                "config.json",
+                "model.safetensors",
+                "tokenizer.json",
+                "tokenizer_config.json",
+            ):
+                (Path(root) / name).write_bytes(b"{}")
+            result = execute(
+                "--cpu", "a", root, "--cpu", "b", root, "--check-switch", "a", "b"
+            )
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(
+            json.loads(result.stdout), {"error": "same_file", "step": "inventory"}
+        )
+        self.assertNotIn(root, result.stdout + result.stderr)
+
+    def test_round_trip_marks_truncation_and_changed_text(self):
+        both = inventory({"id": "a"}, {"id": "b"})
+        first = dict(ANSWER, model="a")
+        second = dict(ANSWER, model="b")
+        last = {
+            "model": "a",
+            "choices": [
+                {"message": {"content": "something else"}, "finish_reason": "length"}
+            ],
+        }
+        with endpoint(both, both, first, both, second, both, last) as (port, _):
+            result = execute("--port", str(port), "--check-switch", "a", "b")
+        self.assertEqual(result.returncode, 0)
+        data = json.loads(result.stdout)
+        self.assertIs(data["repeat_equal"], False)
+        self.assertEqual(data["truncated"], [False, False, True])
+        self.assertNotIn("something else", result.stdout)
+
+    def test_switch_and_question_are_mutually_exclusive(self):
+        result = execute("--port", "8000", "--ask", "a", "--check-switch", "a", "b")
+        self.assertEqual(result.returncode, 2)
 
     def test_exclude_non_text_models(self):
         with endpoint(

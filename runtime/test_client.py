@@ -111,7 +111,9 @@ class TestLocalEngine(unittest.TestCase):
             "choices": [{"message": {"content": "Hello"}, "finish_reason": "length"}]
         }
         with endpoint(simple, answer) as (port, _):
-            self.assertTrue(Engine(port).ask("test/model", "hi")["truncated"])
+            response = Engine(port).ask("test/model", "hi")
+            self.assertTrue(response["truncated"])
+            self.assertIs(response["model_confirmed"], False)
 
     def test_no_fallback_or_implicit_load(self):
         cold = inventory(dict(LOADED, status={"value": "loading"}))

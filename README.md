@@ -8,7 +8,9 @@
 
 You can connect an existing local engine, try a small trained model on a CPU, or help split the work of a larger model between processors. The C engine provides a reference for the last task. GPT-OSS-120B is one test case. The interface lets you choose a different model.
 
-[Guide français](docs/FR.md) · [Connect a model](docs/models.md) · [Run a benchmark](docs/benchmarks.md) · [Try an accelerator](docs/hardware.md) · [Contribute](CONTRIBUTING.md)
+[Roadmap](ROADMAP.md) · [First tasks](ROADMAP.md#pick-a-first-task) · [Guide français](docs/FR.md) · [Connect a model](docs/models.md) · [Run a benchmark](docs/benchmarks.md) · [Try an accelerator](docs/hardware.md) · [Contribute](CONTRIBUTING.md)
+
+**Try it on a PC.** We switched from SmolLM2 to Qwen2.5 and back in one process. [Run the check](docs/models.md#check-model-switching) or [get started with Python alone](ROADMAP.md#start-with-python). A full 70B+ model running on a portable device is still a goal.
 
 ## Ask a model on your computer
 
@@ -47,7 +49,7 @@ Look for `outputs_checked` equal to 5760, `local_remote_equal` equal to true and
 
 | Component | Available evidence |
 |---|---|
-| [Local model selection](docs/models.md) | A trained SmolLM2-135M-Instruct checkpoint ran on a PC CPU. Server selection and error handling use loopback fixtures. |
+| [Local model selection](docs/models.md) | [Two trained checkpoints](docs/models.md#check-model-switching) ran on a PC CPU. Server selection and error handling use loopback fixtures. |
 | [Model reader](engine/oss/host/reader.py) and [tokenizer](engine/oss/text/codec.py) | Synthetic Safetensors files, BPE tables and Harmony message tests |
 | [C11 decoder](engine/oss/oss.c) | Attention, KV cache, routing and next-token predictions on a miniature model |
 | [Experts](engine/oss/layer) | GPT-OSS-120B tensor dimensions, synthetic MXFP4 weights and independent FP64 checks |

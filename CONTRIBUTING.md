@@ -2,6 +2,8 @@
 
 Issues and pull requests in English or French are welcome. A single reproducible result is a useful contribution.
 
+The [roadmap](ROADMAP.md) lists the current priority, the evidence needed at each stage and three starting points. Check [open issues](https://github.com/Misterbra/ecrin/issues) for work in progress.
+
 ## First run
 
 To help with model selection or local chat, run `python -m unittest discover -s runtime -v` with Python 3.11 or newer. See the [adapter guide](docs/models.md).

@@ -1,8 +1,18 @@
 # Écrin en français
 
-[Accueil](../README.md) · [Mesures](benchmarks.md) · [Contribuer](../CONTRIBUTING.md)
+[Accueil](../README.md) · [Feuille de route](../ROADMAP.md) · [Tâches ouvertes](https://github.com/Misterbra/ecrin/issues) · [Mesures](benchmarks.md) · [Contribuer](../CONTRIBUTING.md)
 
 Écrin permet de choisir un modèle local et de lui poser une question. Son moteur de référence en C sert à essayer différentes façons de partager le calcul entre processeurs. À terme, nous voulons faire fonctionner de grands modèles hors ligne dans un appareil de la taille d’un disque dur portable. L’image de présentation montre une maquette numérique.
+
+## Où en est le projet ?
+
+| Étape | Ce qu’on sait déjà | Prochain résultat utile |
+|---|---|---|
+| Choix du modèle | Sur PC, on est passé de SmolLM2 à Qwen2.5, puis on a rechargé SmolLM2. | Refaire l’aller-retour entre deux modèles avec différents moteurs locaux. |
+| Partage du calcul | Deux programmes sur le même PC donnent les mêmes prédictions que la version locale sur un petit exemple. | Comparer les lectures en mémoire, puis mesurer le calcul sur un accélérateur physique. |
+| Appareil portable | Le visuel montre le concept. | Faire fonctionner hors ligne un modèle entraîné d’au moins 70 milliards de paramètres, puis un deuxième modèle compatible. |
+
+Pour aider avec un simple PC, lancez `python -m unittest discover -s runtime -v` à la racine du dépôt. Python 3.11 ou plus récent suffit. Le test utilise un serveur simulé. Avec deux modèles disponibles sur un serveur local, utilisez la [vérification du changement de modèle](models.md#check-model-switching). Une [première contribution](../ROADMAP.md#pick-a-first-task) peut se limiter à un résultat reproductible en français.
 
 ## Utiliser un moteur existant
 

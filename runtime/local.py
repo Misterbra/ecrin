@@ -142,8 +142,13 @@ class Engine:
         answer = message.get("content")
         if not _text(answer, 65536):
             raise EngineError("invalid")
-        return {
+        reply = {
             "model": model,
             "answer": answer,
             "truncated": choices[0].get("finish_reason") == "length",
         }
+        # Some compatible services omit the ID. Keep the requested ID for
+        # routing, but let a caller distinguish it from a reported one.
+        if "model" not in result:
+            reply["model_confirmed"] = False
+        return reply

@@ -32,6 +32,35 @@ echo "What is the capital of France?" | python -m runtime --cpu small ../smol --
 
 The adapter accepts a single Safetensors weight file up to 1 GiB per checkpoint. It requires a working chat template and an architecture supported by your installed Transformers version. Only use trusted files. Loading uses local files only, with custom model code disabled. The input and up to 96 generated tokens must fit within 2,048 tokens or the model's lower limit. Register multiple folders by repeating `--cpu ID FOLDER`. Only the selected model loads into the engine.
 
+## Check model switching
+
+Choose two distinct model IDs from a trusted local server. Run this from the repository root, substituting your port and IDs.
+
+```sh
+python -m runtime --port 8000 --check-switch alpha beta
+```
+
+For two local CPU checkpoints, use the same command with two folders instead of a port.
+
+```sh
+python -m runtime --cpu alpha ../model-a --cpu beta ../model-b --check-switch alpha beta
+```
+
+A CPU run with [SmolLM2-135M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/tree/12fd25f77366fa6b3b4b768ec3050bf629380bac) as A and [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/tree/7ae557604adf67be50417f59c2c2f167def9a775) as B returned the following result. The Qwen snapshot also included `generation_config.json`. Its weight file has SHA-256 `fdf756fa7fcbe7404d5c60e26bff1a0c8b8aa1f72ced49e7dd0210fe288fb7fe`.
+
+```json
+{"sequence": ["A", "B", "A"], "identity": "separate_files", "truncated": [false, false, false], "repeat_equal": true}
+```
+
+The check first looks for both IDs. It then asks “What is the capital of France?” three times, in the order A, B, A. Each call starts a new conversation in the same process. No private prompt is required. The report uses A and B in place of your IDs and omits the answers and file paths.
+
+- `server_reported` means the server returned the requested ID each time. This checks the protocol. A remote claim about which weights ran cannot be independently verified by the client.
+- `separate_files` means the CPU adapter opened the selected local folders and the two weight files are distinct on disk. Two copies of identical weights can still be separate files. Use independently identified checkpoints.
+- `repeat_equal` compares the two answers from A. The three `truncated` flags indicate length limits. Equal answers do not establish factual accuracy.
+- A missing ID in a server response yields `unconfirmed`, a mismatched ID yields `invalid`, an absent model yields `unavailable` and two paths to one weight file yield `same_file`. The process exits with status 1 and identifies the failed step. A normal `--ask` can still return a response without a server ID. In that case the requested ID is labeled with `model_confirmed: false`.
+
+To contribute, include the short JSON result, the runtime version, your operating system and a public description of the model families. Check any diagnostic output for private information before sharing it.
+
 ## Switch engines in Python
 
 ```python
