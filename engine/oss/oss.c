@@ -251,22 +251,22 @@ static int expert_projection(U id,U rows,U cols,Ptr const *t,const float *x,
     return 1;
 }
 /* Réduction en quadrants. L'angle maximum est borné par la longueur du profil. */
-static void circle(double angle,float *sine,float *cosine) {
+static void circle(double angle,float *sine,float *cosine,double gain) {
     U n=(U)(angle*0.63661977236758134+0.5);
     double x=angle-(double)n*1.57079632679489662;
     double x2=x*x;
     double sn=x*(1+x2*(-1./6+x2*(1./120+x2*(-1./5040+x2*(1./362880-x2/39916800)))));
     double co=1+x2*(-.5+x2*(1./24+x2*(-1./720+x2*(1./40320-x2/3628800))));
     double a=n&1?co:sn, b=n&1?-sn:co;
-    *sine=(float)((n&2?-a:a)*focus);
-    *cosine=(float)((n&2?-b:b)*focus);
+    *sine=(float)((n&2?-a:a)*gain);
+    *cosine=(float)((n&2?-b:b)*gain);
 }
 static void rotate(Session *s) {
     const Geo *g=s->g;
     const double *omega=g->head==16?omega16:omega64;
     for (U i=0;i<g->head/2;i++) {
         float sn,co;
-        circle(s->pos*omega[i],&sn,&co);
+        circle(s->pos*omega[i],&sn,&co,focus);
         for (U j=0;j<g->heads+g->groups;j++) {
             float *p=s->qkv+j*g->head+i;
             float a=p[0], b=p[g->head/2];
@@ -513,3 +513,7 @@ int oss_step_split(void *space,U token,const OssLink *link) {
     s->ok=0xec050501u;
     return (int)best;
 }
+
+#ifdef ECR_DENSE_BF16
+#include "dense.h"
+#endif

@@ -11,7 +11,8 @@ from frequencies import emit  # noqa: E402
 DEST = OUT / "oss"
 EXPORTS = (
     "count size weights memory kv open reset step logits routes position decode4 "
-    "open_split step_split route craft_pack craft_unpack expert_memory experts"
+    "open_split step_split route craft_pack craft_unpack expert_memory experts "
+    "dense_memory dense_open dense_reset dense_eval dense_position dense_logits"
 ).split()
 
 
@@ -23,9 +24,9 @@ def build(native_only=False):
         raise ValueError("Les constantes YaRN ne correspondent pas au générateur")
     DEST.mkdir(exist_ok=True, parents=True)
     for name in ["oss", "host"]:
-        compile_to(HERE / (name + ".c"), DEST / (name + ".obj"), "x64")
+        compile_to(HERE / (name + ".c"), DEST / (name + ".obj"), "x64", "-DECR_DENSE_BF16")
     if not native_only:
-        compile_to(HERE / "oss.c", DEST / "oss-arm64.obj", "arm64")
+        compile_to(HERE / "oss.c", DEST / "oss-arm64.obj", "arm64", "-DECR_DENSE_BF16")
     for suffix, options in [("_avx2", []), ("_avx2_pf", ["-DECR_ROW_PREFETCH"])]:
         compile_to(
             HERE / "oss.c",
@@ -33,6 +34,7 @@ def build(native_only=False):
             "x64",
             "-mavx2",
             "-DECR_X64_MXFP4",
+            "-DECR_DENSE_BF16",
             *options,
         )
     for suffix in ("", "_avx2", "_avx2_pf"):

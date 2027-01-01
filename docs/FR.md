@@ -2,17 +2,29 @@
 
 [Accueil](../README.md) · [Feuille de route](../ROADMAP.md) · [Tâches ouvertes](https://github.com/Misterbra/ecrin/issues) · [Mesures](benchmarks.md) · [Contribuer](../CONTRIBUTING.md)
 
-Écrin permet de choisir un modèle local et de lui poser une question. Son moteur de référence en C sert à essayer différentes façons de partager le calcul entre processeurs. À terme, nous voulons faire fonctionner de grands modèles hors ligne dans un appareil de la taille d’un disque dur portable. L’image de présentation montre une maquette numérique.
+Écrin permet de choisir un modèle local et de lui poser une question. Son moteur C exécute deux petites IA sur le processeur du PC. Une autre partie du code sert à tester le partage du calcul entre processeurs. À terme, nous voulons faire fonctionner de grands modèles hors ligne dans un appareil de la taille d’un disque dur portable. L’image de présentation montre une maquette numérique.
 
 ## Où en est le projet ?
 
 | Étape | Ce qu’on sait déjà | Prochain résultat utile |
 |---|---|---|
 | Choix du modèle | Sur PC, Transformers et PyTorch ont exécuté SmolLM2, Qwen2.5 puis SmolLM2. Essai réussi en direct et via le serveur de Transformers. | Refaire l’aller-retour entre deux modèles avec différents moteurs locaux. |
+| Moteur C | Quatre questions par IA. Les huit suites de jetons correspondent exactement à celles de Transformers. | [Refaire les essais](models.md#verify-with-a-second-implementation) sur un ordinateur ARM64. |
 | Partage du calcul | Deux programmes sur le même PC donnent les mêmes prédictions que la version locale sur un petit exemple. | Comparer les lectures en mémoire, puis mesurer le calcul sur un accélérateur physique. |
 | Appareil portable | Le visuel montre le concept. | Faire fonctionner hors ligne un modèle entraîné d’au moins 70 milliards de paramètres, puis un deuxième modèle compatible. |
 
 Pour aider avec un simple PC, lancez `python -m unittest discover -s runtime -v` à la racine du dépôt. Python 3.11 ou plus récent suffit. Le test utilise un serveur simulé. Avec deux modèles disponibles sur un serveur local, utilisez la [vérification du changement de modèle](models.md#check-model-switching). Une [première contribution](../ROADMAP.md#pick-a-first-task) peut se limiter à un résultat reproductible en français.
+
+## Essayer le moteur C sur le PC
+
+Avec [les fichiers locaux, les outils de compilation, NumPy et Tokenizers](models.md#run-the-c-decoder-with-real-weights), on peut passer de SmolLM2 à Qwen2.5 et revenir à SmolLM2. Remplacez les deux chemins par vos dossiers.
+
+```sh
+python engine/oss/build.py --native
+python -m runtime --native petit ../smol --native autre ../qwen --check-switch petit autre
+```
+
+Le C calcule la réponse. Python ouvre les fichiers et pilote la boucle. Tokenizers convertit le texte en jetons et inversement. Le mode `--cpu` conserve Transformers comme référence pour la comparaison.
 
 ## Utiliser un moteur existant
 

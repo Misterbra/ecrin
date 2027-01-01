@@ -14,6 +14,60 @@ class TestCPU(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.directory = Path(tmp.name)
 
+    def test_native_config_only_accepts_supported_models(self):
+        from runtime.dense import profile_for
+
+        config = dict(
+            model_type="qwen2",
+            vocab_size=151936,
+            hidden_size=896,
+            num_hidden_layers=24,
+            num_attention_heads=14,
+            num_key_value_heads=2,
+            intermediate_size=4864,
+            rope_theta=1000000.0,
+            rms_norm_eps=1e-6,
+            hidden_act="silu",
+            tie_word_embeddings=True,
+            use_sliding_window=False,
+            eos_token_id=151645,
+            max_position_embeddings=32768,
+            architectures=["Qwen2ForCausalLM"],
+        )
+        self.assertEqual(profile_for(config).code, 2)
+        for option in (
+            dict(rope_scaling={"factor": 8}),
+            dict(hidden_size=123),
+            dict(hidden_act="relu"),
+            dict(use_sliding_window=True),
+            dict(mlp_bias=True),
+            dict(rope_theta=-1),
+            dict(model_type="unknown"),
+            dict(tie_word_embeddings=False),
+            dict(head_dim=128),
+            dict(attention_bias=False),
+            dict(num_key_value_heads=4),
+            dict(eos_token_id=1),
+            dict(max_position_embeddings=32),
+        ):
+            with self.assertRaises(ValueError):
+                profile_for(config | option)
+
+    def test_native_never_delegates_to_transformers(self):
+        from runtime.dense import DenseCPU
+        from unittest.mock import patch
+
+        for file in (
+            "model.safetensors",
+            "tokenizer.json",
+            "config.json",
+            "tokenizer_config.json",
+        ):
+            (self.directory / file).write_bytes(b"{}")
+        with patch.object(LocalCPU, "_activate", side_effect=AssertionError):
+            with self.assertRaises(ValueError):
+                DenseCPU({"bad": self.directory})
+
     def test_only_explicit_local_folders(self):
         for config in (
             {},

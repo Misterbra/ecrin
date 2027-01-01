@@ -32,6 +32,31 @@ This server lists the default revision as `org/a` and reports `org/a@main` when 
 
 On a PC CPU we used the same two local checkpoints in two ways. Transformers and PyTorch ran both experiments. The first loaded the files directly. The second sent requests to Transformers Serve over loopback. SmolLM2‑135M‑Instruct → Qwen2.5‑0.5B‑Instruct → SmolLM2‑135M‑Instruct succeeded in both. The C reference engine has a separate test suite.
 
+## Run the C decoder with real weights
+
+Use a trusted local copy of one of the two [tested checkpoint revisions](#check-model-switching). The native path needs Python 3.11+, NumPy, the `tokenizers` package and the [build tools](../README.md#run-the-c-checks-without-a-model). We tested tokenizers 0.22.2. Each directory needs `config.json`, `model.safetensors`, `tokenizer.json` and `tokenizer_config.json`. Keep the original files together.
+
+```sh
+python engine/oss/build.py --native
+echo "What is the capital of Italy?" | python -m runtime --native small ../smol --ask small
+python -m runtime --native small ../smol --native other ../qwen --check-switch small other
+```
+
+The [C code](../engine/oss/dense.h) runs every layer, maintains the key/value cache and selects each next token. It reads tied BF16 embeddings directly from the mapped checkpoint, using AVX2 when available or scalar CPU code. Python validates the configuration and tensor offsets, owns the memory map and feeds tokens back to C. Hugging Face Tokenizers handles text encoding and decoding. The native path has no framework or server fallback.
+
+This implementation supports only the two tested dense layouts and their default single-turn chat formats. It limits a request to 2,048 tokens including up to 96 new tokens. It uses greedy decoding and applies the Qwen checkpoint's 1.1 repetition penalty. The separate mixture-of-experts tests exercise a different architecture.
+
+### Verify with a second implementation
+
+This optional check also requires PyTorch and Transformers. Run it once per folder. For Qwen include its original `generation_config.json`.
+
+```sh
+python tools/check_trained.py ../smol
+python tools/check_trained.py ../qwen
+```
+
+The [comparison](../tools/check_trained.py) runs four fixed questions in two separate processes with a 40-token output limit. It compares prompt IDs, all generated IDs including stop tokens, and decoded text. It exits with a failure if they diverge. On a Windows x64 CPU with Transformers 5.5.0 and PyTorch 2.11.0, all four cases per model matched, covering 36 generated IDs for SmolLM2 and 28 for Qwen2.5. SmolLM2 repeated the same wrong answer to a French geography question in both runs. These results test agreement on those inputs. They do not measure throughput or large-model capacity.
+
 ## Run a small local checkpoint directly
 
 The optional [CPU adapter](../runtime/cpu.py) uses Transformers and PyTorch. The tested configuration used Python 3.14, Transformers 5.5.0, PyTorch 2.11.0 and safetensors 0.7.0. This adapter uses FP32 and targets small checkpoints. A server with suitable hardware is the route for larger models.
@@ -86,7 +111,7 @@ result = engine.ask("my-model", "What is the capital of France?")
 print(result["answer"])
 ```
 
-Replace the constructor with `LocalCPU({"my-model": "../smol"})` from `runtime.cpu` to use the small CPU example. Neither adapter runs the experimental C decoder. Its separate [test suite](../tools/check.py) lets contributors investigate expert placement without a trained checkpoint.
+Replace the constructor with `DenseCPU({"my-model": "../smol"})` from `runtime.dense` for the C decoder. Call `engine.close()` in a `finally` block to release the mapped file. To use the Transformers baseline choose `LocalCPU` from `runtime.cpu`. The [synthetic test suite](../tools/check.py) lets contributors investigate expert placement without a trained checkpoint.
 
 ## Contribute an adapter
 

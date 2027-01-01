@@ -66,4 +66,20 @@ const float *oss_logits(const void *space);
 const uint32_t *oss_routes(const void *space);
 uint32_t oss_position(const void *space);
 float oss_decode4(uint32_t code, uint32_t scale);
+
+#ifdef ECR_DENSE_BF16
+/* The BF16 host path shares the numerical primitives above. A session borrows
+   immutable weights until closed. Use a separate, eight-byte aligned arena.
+   Profiles 1 and 2 are the supported checkpoints, 3 and 4 are test fixtures.
+   eval consumes every input ID and returns the greedy continuation ID. It
+   exposes raw, unpenalized scores until reset or the next successful eval.
+   After OSS_E_NUMERIC the arena requires a fresh open. */
+uint64_t oss_dense_memory(uint32_t profile, uint32_t cap);
+int oss_dense_open(void *space, uint64_t bytes, uint32_t profile, uint32_t cap,
+                   const OssBlob *parts, uint32_t count, float penalty);
+int oss_dense_reset(void *space);
+int oss_dense_eval(void *space, const uint32_t *ids, uint32_t count);
+const float *oss_dense_logits(const void *space);
+uint32_t oss_dense_position(const void *space);
+#endif
 #endif

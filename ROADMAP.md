@@ -9,7 +9,7 @@
 | Stage | What works | Evidence still needed |
 |---|---|---|
 | Local chat | SmolLM2 → Qwen2.5 → SmolLM2 worked on a PC CPU with Transformers, directly and through [its local server](docs/models.md#use-transformers-serve). | Reproduce switching across different servers and model families. |
-| C inference | A miniature decoder and a full-width mixture of four experts out of 128 pass reference checks on synthetic inputs. | Match a trained layer against an independent implementation. |
+| C inference | [Eight short checks](docs/models.md#verify-with-a-second-implementation) matched Transformers on two trained dense models. The full-width mixture of experts uses synthetic weights. | Repeat the checks on ARM64. Compare one trained mixture-of-experts layer against an independent implementation. |
 | Split computation | Two local processes reproduce the single-process predictions on small fixtures. | Run the same inputs on a physical accelerator and account for transfers. |
 | Portable inference | We have a concept and a target of 70B or larger mixture-of-experts models. | Demonstrate a complete trained model running offline on the device. Measure memory, sustained speed and output quality. |
 
@@ -17,7 +17,7 @@ GPT-OSS-120B is one test case. A successful test of one layer does not establish
 
 ## Work in order
 
-1. **Now — make model switching reproducible.** Run A, B and A again in one process. Confirm which model answered each time, including missing and unavailable models. [Try the check](docs/models.md#check-model-switching).
+1. **Now — reproduce model switching on other CPUs.** Run A, B and A again in one process with [the C decoder](docs/models.md#run-the-c-decoder-with-real-weights) or a local service. Confirm which model answered each time, including missing and unavailable models. [Try the check](docs/models.md#check-model-switching).
 2. **Next — reduce memory traffic.** Replay identical expert selections under different memory limits. Compare bytes read and correctness, then verify the most useful cases on real ARM hardware.
 3. **On an accelerator — reproduce the reference output.** Start with [two fixed inputs](docs/hardware.md#two-full-width-cases). Record memory, copies and synchronized execution time. Keep simulated results separate.
 4. **End to end — run a trained large model.** Record the model revision, format, precision, context length, peak memory on each processor, answer quality and sustained tokens per second. Repeat with another compatible model.

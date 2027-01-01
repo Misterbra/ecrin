@@ -7,7 +7,7 @@ import threading
 from .local import EngineError, _model, _text
 
 
-class LocalCPU:
+class LocalCheckpoints:
     """Load one selected model at a time. Paths are registered by the operator."""
 
     def __init__(self, models, *, max_bytes=1024**3):
@@ -42,6 +42,10 @@ class LocalCPU:
 
     def models(self):
         return list(self.paths)
+
+
+class LocalCPU(LocalCheckpoints):
+    """Optional Transformers baseline for trusted small checkpoints."""
 
     def _activate(self, name):
         if self._active is not None and self._active[0] == name:

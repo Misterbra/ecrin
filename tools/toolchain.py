@@ -95,7 +95,7 @@ def native_oss(root):
     from dylib import BUILD, native
 
     BUILD.mkdir(parents=True, exist_ok=True)
-    shared(root / "oss.c", BUILD / native("ecrin_oss"))
+    shared(root / "oss.c", BUILD / native("ecrin_oss"), "-DECR_DENSE_BF16")
     arch = platform.machine().lower()
     if arch in ("x86_64", "amd64"):
         name, flags = "avx2", ["-mavx2", "-DECR_X64_MXFP4"]
@@ -103,6 +103,7 @@ def native_oss(root):
         name, flags = "neon", ["-DECR_ARM_MXFP4"]
     else:
         return
+    flags.append("-DECR_DENSE_BF16")
     shared(root / "oss.c", BUILD / native("ecrin_oss_" + name), *flags)
     shared(
         root / "oss.c", BUILD / native("ecrin_oss_" + name + "_pf"), *flags, "-DECR_ROW_PREFETCH"

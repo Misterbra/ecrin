@@ -4,14 +4,14 @@ import argparse
 import json
 import sys
 
-from .cpu import LocalCPU
+from .cpu import LocalCPU, LocalCheckpoints
 from .local import Engine, EngineError, TransformersServer
 
 
 def check_switch(engine, first, second):
     """Test A, B and A in a single process without returning any model text."""
     step = "inventory"
-    cpu = isinstance(engine, LocalCPU)
+    cpu = isinstance(engine, LocalCheckpoints)
     try:
         available = engine.models()
         if first not in available or second not in available:
@@ -53,6 +53,13 @@ def main():
         action="append",
         help="Register a trusted small Transformers checkpoint for local CPU execution",
     )
+    source.add_argument(
+        "--native",
+        nargs=2,
+        metavar=("ID", "FOLDER"),
+        action="append",
+        help="Run the native C decoder on a supported local BF16 checkpoint",
+    )
     server = parser.add_mutually_exclusive_group()
     server.add_argument(
         "--loaded", action="store_true", help="Require a loaded status from the server"
@@ -75,20 +82,26 @@ def main():
     args = parser.parse_args()
     if args.check_switch and args.check_switch[0] == args.check_switch[1]:
         parser.error("Choose two distinct model IDs")
-    if args.cpu and (args.loaded or args.transformers_server):
+    folders = args.cpu or args.native
+    if folders and (args.loaded or args.transformers_server):
         parser.error("Server options require --port")
     try:
-        if args.cpu:
-            models = dict(args.cpu)
-            if len(models) != len(args.cpu):
+        if folders:
+            models = dict(folders)
+            if len(models) != len(folders):
                 parser.error("Choose a different ID for each folder")
-            engine = LocalCPU(models)
+            if args.native:
+                from .dense import DenseCPU
+
+                engine = DenseCPU(models)
+            else:
+                engine = LocalCPU(models)
         elif args.transformers_server:
             engine = TransformersServer(args.port)
         else:
             engine = Engine(args.port, require_loaded=args.loaded)
-    except ValueError:
-        parser.error("Check the port or local model files")
+    except (ValueError, OSError, RuntimeError, ImportError, AttributeError):
+        parser.error("Check the port, local model files or native build")
     try:
         if args.check_switch:
             result = check_switch(engine, *args.check_switch)
@@ -99,6 +112,9 @@ def main():
     except EngineError as exc:
         print(json.dumps({"error": str(exc)}))
         return 1
+    finally:
+        if args.native:
+            engine.close()
     print(json.dumps(result, ensure_ascii=False))
     return 1 if "error" in result else 0
 
