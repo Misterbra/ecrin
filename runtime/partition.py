@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from .dense import Blob, PROFILES, DenseSession
 
 U, Z, P = c.c_uint32, c.c_uint64, c.c_void_p
+PROMPT_BATCHES = (4, 8, 16)
 Callback = c.CFUNCTYPE(c.c_int, U, U, U, U, P, P)
 
 
@@ -14,6 +15,7 @@ class Plan:
     mode: str
     first: int
     layers: int
+    prompt_batch: int = 4
 
     @property
     def code(self):
@@ -33,6 +35,11 @@ class Plan:
             or self.first + self.layers > spec.layers
         ):
             raise ValueError("Invalid layer assignment")
+        if (
+            type(self.prompt_batch) is not int
+            or self.prompt_batch not in PROMPT_BATCHES
+        ):
+            raise ValueError("Invalid prompt batch")
         return self
 
     def remote(self, key):
@@ -54,7 +61,22 @@ def bind_slices(lib):
         fn = getattr(lib, "oss_dense_slice_" + name)
         fn.argtypes = args
         fn.restype = result
+        if name in ("memory", "open"):
+            wider = getattr(lib, "oss_dense_slice_" + name + "_batched", None)
+            if wider is not None:
+                wider.argtypes = [*args, U]
+                wider.restype = result
     return lib
+
+
+def _configured(lib, name, plan, *args):
+    # Existing libraries and callers retain the original four-position ABI.
+    if plan.prompt_batch == 4:
+        return getattr(lib, "oss_dense_slice_" + name)(*args)
+    wider = getattr(lib, "oss_dense_slice_" + name + "_batched", None)
+    if wider is None:
+        raise ValueError("Rebuild the native library for wider prompts")
+    return wider(*args, plan.prompt_batch)
 
 
 def arena_bytes(lib, spec, capacity, plan, worker):
@@ -66,8 +88,16 @@ def arena_bytes(lib, spec, capacity, plan, worker):
     ):
         raise ValueError("Invalid partition settings")
     plan.validate(spec)
-    n = lib.oss_dense_slice_memory(
-        spec.code, capacity, plan.code, plan.first, plan.layers, worker
+    n = _configured(
+        lib,
+        "memory",
+        plan,
+        spec.code,
+        capacity,
+        plan.code,
+        plan.first,
+        plan.layers,
+        worker,
     )
     if not 0 < n <= 128 * 1024**2:
         raise ValueError("Invalid slice size")
@@ -103,7 +133,10 @@ class Slice(DenseSession):
         self.exchange = exchange
         self.space = (c.c_uint64 * ((needed + 7) // 8))()
         table = (Blob * len(names))(*(parts.get(name, Blob()) for name in names))
-        rc = lib.oss_dense_slice_open(
+        rc = _configured(
+            lib,
+            "open",
+            plan,
             self.space,
             needed,
             spec.code,
@@ -125,7 +158,10 @@ class Slice(DenseSession):
 
         def forward(pos, layer, batch, elements, src, dst):
             try:
-                if not 1 <= batch <= 4 or elements != self.spec.width * batch:
+                if (
+                    not 1 <= batch <= self.plan.prompt_batch
+                    or elements != self.spec.width * batch
+                ):
                     return 1
                 size = elements * c.sizeof(c.c_float)
                 output = self.exchange(pos, layer, batch, c.string_at(src, size))
@@ -148,7 +184,7 @@ class Slice(DenseSession):
             or not all(type(v) is int for v in (pos, layer, batch))
             or not 0 <= pos < self.capacity
             or not 0 <= layer < self.spec.layers
-            or not 1 <= batch <= 4
+            or not 1 <= batch <= self.plan.prompt_batch
             or not isinstance(data, bytes)
             or len(data) != batch * self.spec.width * 4
         ):

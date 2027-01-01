@@ -34,6 +34,19 @@ class Commands(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
             self.assertNotIn("Traceback", result.stderr)
 
+    def test_prompt_batch_requires_partition_and_supported_size(self):
+        no_split = execute("--native", "model", "unused", "--prompt-batch", "8")
+        self.assertEqual(no_split.returncode, 2)
+        self.assertIn("requires --partition", no_split.stderr)
+        split = ("--native", "model", "unused", "--partition", "block", "0", "1")
+        for size in ("0", "1", "3", "12", "17"):
+            result = execute(*split, "--prompt-batch", size)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("invalid choice", result.stderr)
+        result = execute(*split, "--prompt-batch", "16")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Check the port", result.stderr)
+
     def test_native_mode_requires_a_valid_local_checkpoint(self):
         for other in (
             ("--cpu", "other", "path"),

@@ -13,7 +13,8 @@ EXPORTS = (
     "count size weights memory kv open reset step logits routes position decode4 "
     "open_split step_split route craft_pack craft_unpack expert_memory experts "
     "dense_memory dense_open dense_reset dense_eval dense_position dense_logits "
-    "dense_slice_memory dense_slice_open dense_slice_eval dense_slice_run"
+    "dense_slice_memory dense_slice_open dense_slice_eval dense_slice_run "
+    "dense_slice_memory_batched dense_slice_open_batched"
 ).split()
 
 

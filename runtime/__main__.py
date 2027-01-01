@@ -66,6 +66,12 @@ def main():
         metavar=("MODE", "FIRST", "LAYERS"),
         help="Split native CPU inference across two processes (block or ffn)",
     )
+    parser.add_argument(
+        "--prompt-batch",
+        type=int,
+        choices=(4, 8, 16),
+        help="Maximum input positions per transfer with --partition (default 4)",
+    )
     server = parser.add_mutually_exclusive_group()
     server.add_argument(
         "--loaded", action="store_true", help="Require a loaded status from the server"
@@ -89,6 +95,8 @@ def main():
     if args.check_switch and args.check_switch[0] == args.check_switch[1]:
         parser.error("Choose two distinct model IDs")
     plan = None
+    if args.prompt_batch is not None and not args.partition:
+        parser.error("--prompt-batch requires --partition")
     if args.partition:
         if not args.native:
             parser.error("--partition requires --native")
@@ -96,7 +104,9 @@ def main():
 
         try:
             mode, first, layers = args.partition
-            plan = Plan(mode, int(first), int(layers))
+            plan = Plan(
+                mode, int(first), int(layers), prompt_batch=args.prompt_batch or 4
+            )
         except ValueError:
             parser.error("Use a zero-based first layer and an integer layer count")
         if mode not in ("ffn", "block") or plan.first < 0 or plan.layers < 1:

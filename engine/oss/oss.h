@@ -95,6 +95,16 @@ uint64_t oss_dense_slice_memory(uint32_t profile, uint32_t cap, uint32_t mode,
 int oss_dense_slice_open(void *space, uint64_t bytes, uint32_t profile, uint32_t cap,
                          const OssBlob *parts, uint32_t count, float penalty,
                          uint32_t mode, uint32_t first, uint32_t layers, uint32_t worker);
+/* The original entry points use four positions. For a wider prompt transfer
+   use the same limit (4, 8 or 16) for memory, open and both peers. The last
+   chunk may be shorter. Autoregressive steps still use a single position. */
+uint64_t oss_dense_slice_memory_batched(uint32_t profile, uint32_t cap, uint32_t mode,
+                                        uint32_t first, uint32_t layers, uint32_t worker,
+                                        uint32_t prompt_batch);
+int oss_dense_slice_open_batched(void *space, uint64_t bytes, uint32_t profile, uint32_t cap,
+                                 const OssBlob *parts, uint32_t count, float penalty,
+                                 uint32_t mode, uint32_t first, uint32_t layers,
+                                 uint32_t worker, uint32_t prompt_batch);
 int oss_dense_slice_eval(void *space, const uint32_t *ids, uint32_t count, OssDenseCall call);
 int oss_dense_slice_run(void *space, uint32_t pos, uint32_t layer, uint32_t batch,
                         uint32_t elements, const float *in, float *out);

@@ -23,6 +23,7 @@ typedef struct {
     U mode, first, layers, worker, next, batch;
     Z bytes;
     float penalty;
+    U prompt_batch;
     Ptr weights[2+12*30];
     float *kv, *scores, *x, *norm, *q, *att, *gate, *up, *logits;
     unsigned char *seen;
@@ -52,6 +53,11 @@ static Z db_cache(const DenseShape *g,U cap,U mode,U layers,U worker) {
     return (Z)cap*n*2*g->groups*64;
 }
 Z oss_dense_slice_memory(U profile,U cap,U mode,U first,U layers,U worker) {
+    return oss_dense_slice_memory_batched(profile,cap,mode,first,layers,worker,DB_TILE);
+}
+Z oss_dense_slice_memory_batched(U profile,U cap,U mode,U first,U layers,U worker,
+                                U prompt_batch) {
+    if (prompt_batch!=4 && prompt_batch!=8 && prompt_batch!=16) return 0;
     const DenseShape *g=db_shape(profile);
     if (!g || !cap || cap>2048 || worker>1 || mode>OSS_DENSE_BLOCK) return 0;
     if (mode==0) {
@@ -59,7 +65,7 @@ Z oss_dense_slice_memory(U profile,U cap,U mode,U first,U layers,U worker) {
     } else if (first>=g->layers || !layers || layers>g->layers-first) return 0;
     Z cache=db_cache(g,cap,mode,layers,worker);
     Z vocab=worker ? 0 : g->vocab;
-    Z work=DB_TILE*(4*g->width+2*g->hidden)+cap+vocab;
+    Z work=prompt_batch*(4*g->width+2*g->hidden)+cap+vocab;
     return sizeof(DenseState)+sizeof(float)*(cache+work)+vocab;
 }
 Z oss_dense_memory(U profile,U cap) {
@@ -87,8 +93,14 @@ int oss_dense_open(void *space,Z bytes,U profile,U cap,const OssBlob *parts,
 }
 int oss_dense_slice_open(void *space,Z bytes,U profile,U cap,const OssBlob *parts,
                          U count,float penalty,U mode,U first,U layers,U worker) {
+    return oss_dense_slice_open_batched(space,bytes,profile,cap,parts,count,penalty,
+                                        mode,first,layers,worker,DB_TILE);
+}
+int oss_dense_slice_open_batched(void *space,Z bytes,U profile,U cap,const OssBlob *parts,
+                                 U count,float penalty,U mode,U first,U layers,U worker,
+                                 U prompt_batch) {
     const DenseShape *g=db_shape(profile);
-    Z needed=oss_dense_slice_memory(profile,cap,mode,first,layers,worker);
+    Z needed=oss_dense_slice_memory_batched(profile,cap,mode,first,layers,worker,prompt_batch);
     if (!needed || !space || ((uintptr_t)space & 7) || !parts ||
         !sane(penalty) || penalty<1.0f || penalty>2.0f) return OSS_E_ARG;
     if (bytes<needed || count!=2+g->fields*g->layers) return OSS_E_LENGTH;
@@ -105,17 +117,17 @@ int oss_dense_slice_open(void *space,Z bytes,U profile,U cap,const OssBlob *part
     DenseState *s=space;
     s->profile=profile; s->cap=cap; s->penalty=penalty;
     s->bytes=needed; s->mode=mode; s->worker=worker;
-    s->first=first; s->layers=layers;
+    s->first=first; s->layers=layers; s->prompt_batch=prompt_batch;
     for (U i=0;i<count;i++) s->weights[i]=parts[i].data;
     float *p=(float *)(s+1);
     s->kv=p; p+=db_cache(g,cap,mode,layers,worker);
     s->scores=p; p+=cap;
-    s->x=p; p+=DB_TILE*g->width;
-    s->norm=p; p+=DB_TILE*g->width;
-    s->q=p; p+=DB_TILE*g->width;
-    s->att=p; p+=DB_TILE*g->width;
-    s->gate=p; p+=DB_TILE*g->hidden;
-    s->up=p; p+=DB_TILE*g->hidden;
+    s->x=p; p+=prompt_batch*g->width;
+    s->norm=p; p+=prompt_batch*g->width;
+    s->q=p; p+=prompt_batch*g->width;
+    s->att=p; p+=prompt_batch*g->width;
+    s->gate=p; p+=prompt_batch*g->hidden;
+    s->up=p; p+=prompt_batch*g->hidden;
     s->logits=worker?NULL:p;
     s->seen=worker?NULL:(unsigned char *)(p+g->vocab);
     s->ok=DB_MAGIC;
@@ -172,8 +184,13 @@ static void db_linear(U rows,U n,Ptr w,Ptr bias,const float *x,float *out,
                        U step,U batch,int residual) {
     for (U i=0;i<rows;i++,w+=2*n) {
         float z=bias?as_bfloat(bias+2*i):0;
-        if (batch==DB_TILE) db_row(w,n,x,out+i,step,DB_TILE,z,residual);
-        else for (U j=0;j<batch;j++) db_row(w,n,x+j*n,out+i+j*step,step,1,z,residual);
+        /* Keep the same reduction order on every transfer. db_row has
+           registers for at most four positions, including on wider prompts. */
+        U j=0;
+        for (;j+DB_TILE<=batch;j+=DB_TILE)
+            db_row(w,n,x+j*n,out+i+j*step,step,DB_TILE,z,residual);
+        for (;j<batch;j++)
+            db_row(w,n,x+j*n,out+i+j*step,step,1,z,residual);
     }
 }
 static int db_norm(const DenseShape *g,U batch,const float *x,Ptr scale,float *out) {
@@ -292,7 +309,7 @@ int oss_dense_slice_run(void *space,U pos,U layer,U batch,U n,
     if (!db_alive(s) || !s->worker || !input || !output ||
         (uintptr_t)input%_Alignof(float) || (uintptr_t)output%_Alignof(float)) return OSS_E_ARG;
     const DenseShape *g=db_shape(s->profile);
-    if (!batch || batch>DB_TILE || n!=batch*g->width || batch>s->cap-s->pos)
+    if (!batch || batch>s->prompt_batch || n!=batch*g->width || batch>s->cap-s->pos)
         return OSS_E_LENGTH;
     Z bytes=n*sizeof(float);
     if (overlaps(space,s->bytes,input,bytes) || overlaps(space,s->bytes,output,bytes) ||
@@ -347,7 +364,7 @@ int oss_dense_slice_eval(void *space,const U *ids,U count,OssDenseCall call) {
     s->ok=0;
     U last=0;
     for (U j=0;j<count;j+=last) {
-        last=minimum(DB_TILE,count-j);
+        last=minimum(s->prompt_batch,count-j);
         int rc=db_block(s,g,ids+j,last,call);
         if (rc) return rc;
     }

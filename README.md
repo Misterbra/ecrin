@@ -27,7 +27,7 @@ This client needs only Python 3.11 or newer. You can also [use a small checkpoin
 
 A useful first question is how much work can stay close to the weights. In one GPT-OSS-120B layer, a router picks four of 128 experts. Those four experts occupy **52,945,920 bytes** in the reference layout. The input and result of the experimental half-precision interface together occupy **11,792 bytes**. If the weights already fit on a device, only the small tensors need to cross the link for this operation. The tests let you measure the trade-offs.
 
-[Compare two CPU processes](docs/hardware.md#compare-two-cpu-processes) with real SmolLM2 or Qwen2.5 weights. Measure how moving whole layers changes the number of transfers and the memory needed on each side.
+[Compare two CPU processes](docs/hardware.md#compare-two-cpu-processes) with real SmolLM2 or Qwen2.5 weights. Measure how moving whole layers changes the number of transfers and the memory needed on each side. [Compare batches of 4, 8 and 16](docs/hardware.md#prompt-batch-size) and time the first token.
 
 ## Run the C checks without a model
 

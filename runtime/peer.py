@@ -182,7 +182,9 @@ def run_worker(unit, incoming, outgoing):
             unit.reset()
             output = b""
         elif (
-            tag == b"DATA" and 1 <= batch <= 4 and length == batch * unit.spec.width * 4
+            tag == b"DATA"
+            and 1 <= batch <= unit.plan.prompt_batch
+            and length == batch * unit.spec.width * 4
         ):
             output = unit.run(pos, layer, batch, receive(incoming, length))
         else:
@@ -196,7 +198,9 @@ class Channel:
         self.guard = guard
         self.seq = self.calls = self.resets = self.vector_bytes = 0
         self.width = spec.width
+        self.prompt_batch = plan.prompt_batch
         self.worker_weights = nbytes
+        # The greeting includes arena size, which differs for every batch limit.
         self.worker_arena = arena_bytes(lib, spec, capacity, plan, True)
         proc = guard.process
         expected = hello(
@@ -223,7 +227,11 @@ class Channel:
         self.resets += 1
 
     def exchange(self, pos, layer, batch, vector):
-        if not 1 <= batch <= 4 or len(vector) != self.width * batch * 4:
+        if (
+            type(batch) is not int
+            or not 1 <= batch <= self.prompt_batch
+            or len(vector) != self.width * batch * 4
+        ):
             raise ValueError("Unexpected activation size")
         result = self._call(b"DATA", pos, layer, batch, vector)
         self.calls += 1
@@ -278,6 +286,7 @@ def partitioned(path, f, spec, parts, lib, plan, capacity, penalty):
         str(plan.first),
         str(plan.layers),
         str(capacity),
+        str(plan.prompt_batch),
     ]
     with guarded_process(cmd) as guard:
         backing, blobs = read_parts(f, parts, plan, False)
@@ -296,9 +305,9 @@ def partitioned(path, f, spec, parts, lib, plan, capacity, penalty):
             session.space = None
 
 
-def worker(path, directory, variant, mode, first, layers, capacity):
+def worker(path, directory, variant, mode, first, layers, capacity, prompt_batch):
     root = local_root(path)
-    plan = Plan(mode, int(first), int(layers))
+    plan = Plan(mode, int(first), int(layers), prompt_batch=int(prompt_batch))
     lib = bind_slices(load_library(directory, variant))
     with local_file(root / "model.safetensors") as f:
         key = identity(f, lib)

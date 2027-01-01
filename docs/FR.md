@@ -34,6 +34,10 @@ python tools/compare_split.py ../qwen --first 0 --layers 12
 
 Sur les quatre questions posées à Qwen2.5, confier 12 couches entières au deuxième programme ramène les échanges de 756 à 63 allers-retours. Les réponses restent identiques. Le deuxième programme prend en charge 69,3 Mo de poids et de mémoire de calcul de plus. Le premier en prend autant de moins. Ces [mesures](hardware.md#compare-two-cpu-processes) portent sur les échanges. Il reste à mesurer la vitesse sur un accélérateur.
 
+Pour réduire encore les échanges, ajoutez `--prompt-batch 8` ou `--prompt-batch 16`. La valeur par défaut reste 4. Sur les quatre questions de Qwen, le mode bloc demande respectivement 63, 45 et 36 allers-retours avec des groupes de 4, 8 et 16. Les réponses et les scores restent identiques. Les données utiles gardent le même volume. Les groupes de 16 demandent 638 976 octets de mémoire de travail en plus dans chaque programme.
+
+Pour [mesurer le délai avant le premier jeton](hardware.md#prompt-batch-size) sur votre processeur, lancez `python tools/compare_split.py ../qwen --sweep`. La commande teste les six ordres possibles et conserve les 24 mesures par taille après échauffement. Elle ne modifie aucun fichier du modèle.
+
 ## Utiliser un moteur existant
 
 Si un serveur de discussion compatible fonctionne déjà sur votre ordinateur, indiquez son port et choisissez le nom exact d’un modèle proposé par la première commande.
