@@ -1,0 +1,18 @@
+Ecrin
+Copyright 2027 Ecrin contributors
+
+The ARM64 MXFP4 code adapts parts of the TriPi engine from VisorCraft.
+See engine/oss/arm/NOTICE and engine/oss/arm/LICENSE for its provenance,
+modifications and Apache License 2.0 terms. TriPi is a trademark of VisorCraft.
+
+The row prefetch and residency experiments adapt ideas from Strata by Niko1221
+and the Strata contributors. See LICENSES/strata.txt for their MIT license
+and docs/benchmarks.md for the source revision.
+
+The Unicode pre-tokenization pattern in engine/oss/text/codec.py follows
+the o200k definitions from OpenAI's tiktoken project. See LICENSES/tiktoken.txt
+for the associated MIT notice and license.
+
+The GPT-OSS tensor layout and calculations follow the published OpenAI
+specification and reference implementation. The model weights, vocabulary
+and vendor runtimes are not distributed here.

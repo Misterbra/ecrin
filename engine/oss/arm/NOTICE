@@ -1,0 +1,20 @@
+Écrin — produit MXFP4 pour ARM64
+
+Le fichier mxfp4.h adapte la table TRIPI_KVALUES_MXFP4 et le calcul
+tripi_dot_mxfp4_f32_1row du moteur TriPi™ de VisorCraft et de ses contributeurs.
+
+Source publiée sous licence Apache 2.0, révision 08b601e3711384334db988bd23364369932e506c
+https://github.com/visorcraft/tripi/blob/08b601e3711384334db988bd23364369932e506c/csrc/tripi_quant.inc#L47-L87
+
+Modifications apportées pour Écrin
+
+- Lecture de deux codes voisins par octet et des échelles dans un tableau séparé.
+- Chargement des entrées paires et impaires par LD2.
+- Conversion des demi-unités à l'aide de SCVTF, facteur E8M0 par bloc
+  et résultat NaN pour l'octet 255.
+- Produits F32, additions par paires et accumulation à partir du biais.
+- Interface indépendante du conteneur et des autres fonctions du moteur.
+
+Le texte intégral de la licence figure dans le fichier LICENSE de ce dossier.
+TriPi is a trademark of VisorCraft.
+Cette attribution indique uniquement la provenance de l'adaptation.
