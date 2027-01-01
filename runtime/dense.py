@@ -1,6 +1,6 @@
 """Native BF16 decoder. Python owns the mapped file and the session arena."""
 
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 import ctypes as c
 import mmap
 import os
@@ -149,10 +149,13 @@ class DenseSession:
         ):
             raise ValueError("Bad token or context length")
         tokens = (c.c_uint32 * len(ids))(*ids)
-        best = self.lib.oss_dense_eval(self.space, tokens, len(ids))
+        best = self._step(tokens)
         if best < 0:
             raise ArithmeticError("Native inference failed")
         return best
+
+    def _step(self, tokens):
+        return self.lib.oss_dense_eval(self.space, tokens, len(tokens))
 
     def scores(self):
         import numpy as np
@@ -245,7 +248,7 @@ def get_tokenizer(folder, spec):
 class NativeModel:
     """Map one immutable checkpoint and keep its file alive until close()."""
 
-    def __init__(self, path, lib):
+    def __init__(self, path, lib, *, plan=None):
         import numpy as np
 
         self.path = path
@@ -254,16 +257,22 @@ class NativeModel:
             self.spec, parts = inspect_weights(path, f)
             self.tokenizer = get_tokenizer(path, self.spec)
             self.stop_ids = (151645, 151643) if self.spec.bias else (2,)
-            mapping = stack.enter_context(
-                mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
-            )
-            address = np.frombuffer(mapping, dtype=np.uint8).ctypes.data
-            blobs = {
-                part.name: Blob(address + part.offset, part.size) for part in parts
-            }
-            self.session = DenseSession(
-                lib, self.spec, blobs, 2048, 1.1 if self.spec.bias else 1.0
-            )
+            penalty = 1.1 if self.spec.bias else 1.0
+            if plan is not None:
+                from .peer import partitioned
+
+                self.session = stack.enter_context(
+                    partitioned(path, f, self.spec, parts, lib, plan, 2048, penalty)
+                )
+            else:
+                mapping = stack.enter_context(
+                    mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+                )
+                address = np.frombuffer(mapping, dtype=np.uint8).ctypes.data
+                blobs = {
+                    part.name: Blob(address + part.offset, part.size) for part in parts
+                }
+                self.session = DenseSession(lib, self.spec, blobs, 2048, penalty)
             self._resources = stack.pop_all()
 
     def close(self):
@@ -302,17 +311,21 @@ class NativeModel:
 class DenseCPU(LocalCheckpoints):
     """C inference only. No fallback to a framework or network service."""
 
-    def __init__(self, models, *, directory=BUILD, variant=None):
+    def __init__(self, models, *, directory=BUILD, variant=None, plan=None):
         super().__init__(models)
         for folder in self.paths.values():
             with local_file(local_root(folder) / "model.safetensors") as f:
-                inspect_weights(folder, f)
+                spec, _ = inspect_weights(folder, f)
+                if plan is not None:
+                    plan.validate(spec)
+        self.plan = plan
         self.lib = load_library(directory, variant)
 
     def _release(self):
         if self._active is not None:
-            self._active[1].close()
+            active = self._active
             self._active = None
+            active[1].close()
 
     def close(self):
         with self._lock:
@@ -321,7 +334,10 @@ class DenseCPU(LocalCheckpoints):
     def _activate(self, name):
         if self._active is None or self._active[0] != name:
             self._release()
-            self._active = (name, NativeModel(self.paths[name], self.lib))
+            self._active = (
+                name,
+                NativeModel(self.paths[name], self.lib, plan=self.plan),
+            )
         return self._active[1]
 
     def ask(self, model, question):
@@ -339,6 +355,7 @@ class DenseCPU(LocalCheckpoints):
                 raise
             except (
                 ArithmeticError,
+                EOFError,
                 ImportError,
                 OSError,
                 RuntimeError,
@@ -346,8 +363,13 @@ class DenseCPU(LocalCheckpoints):
                 TypeError,
                 KeyError,
             ):
-                self._release()
-                raise EngineError("unsupported") from None
+                # A dead peer can fail again while closing a broken pipe.
+                # Always discard its state and expose only a stable error.
+                with suppress(EOFError, OSError, RuntimeError):
+                    self._release()
+                raise EngineError(
+                    "split" if self.plan is not None else "unsupported"
+                ) from None
         if not _text(answer, 65536):
             raise EngineError("invalid")
         return {"model": model, "answer": answer, "truncated": truncated}

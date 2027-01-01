@@ -60,6 +60,12 @@ def main():
         action="append",
         help="Run the native C decoder on a supported local BF16 checkpoint",
     )
+    parser.add_argument(
+        "--partition",
+        nargs=3,
+        metavar=("MODE", "FIRST", "LAYERS"),
+        help="Split native CPU inference across two processes (block or ffn)",
+    )
     server = parser.add_mutually_exclusive_group()
     server.add_argument(
         "--loaded", action="store_true", help="Require a loaded status from the server"
@@ -82,6 +88,19 @@ def main():
     args = parser.parse_args()
     if args.check_switch and args.check_switch[0] == args.check_switch[1]:
         parser.error("Choose two distinct model IDs")
+    plan = None
+    if args.partition:
+        if not args.native:
+            parser.error("--partition requires --native")
+        from .partition import Plan
+
+        try:
+            mode, first, layers = args.partition
+            plan = Plan(mode, int(first), int(layers))
+        except ValueError:
+            parser.error("Use a zero-based first layer and an integer layer count")
+        if mode not in ("ffn", "block") or plan.first < 0 or plan.layers < 1:
+            parser.error("Use block or ffn, a first layer and a positive layer count")
     folders = args.cpu or args.native
     if folders and (args.loaded or args.transformers_server):
         parser.error("Server options require --port")
@@ -93,7 +112,7 @@ def main():
             if args.native:
                 from .dense import DenseCPU
 
-                engine = DenseCPU(models)
+                engine = DenseCPU(models, plan=plan)
             else:
                 engine = LocalCPU(models)
         elif args.transformers_server:
@@ -101,7 +120,7 @@ def main():
         else:
             engine = Engine(args.port, require_loaded=args.loaded)
     except (ValueError, OSError, RuntimeError, ImportError, AttributeError):
-        parser.error("Check the port, local model files or native build")
+        parser.error("Check the port, local files, partition or native build")
     try:
         if args.check_switch:
             result = check_switch(engine, *args.check_switch)

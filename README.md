@@ -27,6 +27,8 @@ This client needs only Python 3.11 or newer. You can also [use a small checkpoin
 
 A useful first question is how much work can stay close to the weights. In one GPT-OSS-120B layer, a router picks four of 128 experts. Those four experts occupy **52,945,920 bytes** in the reference layout. The input and result of the experimental half-precision interface together occupy **11,792 bytes**. If the weights already fit on a device, only the small tensors need to cross the link for this operation. The tests let you measure the trade-offs.
 
+[Compare two CPU processes](docs/hardware.md#compare-two-cpu-processes) with real SmolLM2 or Qwen2.5 weights. Measure how moving whole layers changes the number of transfers and the memory needed on each side.
+
 ## Run the C checks without a model
 
 Use 64-bit CPython 3.11 or newer, NumPy and Clang. Windows x64 also needs LLD. If needed, use the [pinned Python dependencies](requirements.txt) in a virtual environment. From the repository root, run
@@ -53,7 +55,7 @@ Look for `outputs_checked` equal to 5760, `local_remote_equal` equal to true and
 | [Model reader](engine/oss/host/reader.py) and [tokenizer](engine/oss/text/codec.py) | Synthetic Safetensors files, BPE tables and Harmony message tests |
 | [C11 decoder](engine/oss/oss.c) | [Real BF16 inference on two small models](docs/models.md#verify-with-a-second-implementation), plus routing and predictions on a miniature mixture of experts |
 | [Experts](engine/oss/layer) | GPT-OSS-120B tensor dimensions, synthetic MXFP4 weights and independent FP64 checks |
-| [Split execution](engine/oss/split) | Identical predictions across local processes on the miniature model |
+| [Split execution](docs/hardware.md#compare-two-cpu-processes) | Two CPU processes matched every score on eight runs with two trained models. Grouping 12 layers cut data round trips by a factor of 12. |
 | [CPU kernels](docs/benchmarks.md) and [accelerator interface](engine/oss/oss.h) | Scalar and AVX2 tested on x86-64. ARM64 cross-build and fixture replay available |
 
 End-to-end generation from the trained 120B checkpoint and sustained performance on a physical accelerator remain open. No model weights, compiled libraries or board firmware ship in this repository.

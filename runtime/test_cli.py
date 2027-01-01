@@ -24,6 +24,16 @@ def execute(*args, question=""):
 
 
 class Commands(unittest.TestCase):
+    def test_partition_is_explicit_and_native_only(self):
+        for args in (("--cpu", "a", "path"), ("--port", "8000")):
+            result = execute(*args, "--partition", "block", "0", "12")
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("requires --native", result.stderr)
+        for plan in (("bad", "1", "2"), ("ffn", "a", "2"), ("block", "0", "-1")):
+            result = execute("--native", "test", "path", "--partition", *plan)
+            self.assertEqual(result.returncode, 2)
+            self.assertNotIn("Traceback", result.stderr)
+
     def test_native_mode_requires_a_valid_local_checkpoint(self):
         for other in (
             ("--cpu", "other", "path"),

@@ -22,3 +22,29 @@ The optional FP16 packing follows the logical inputs of [Tiiny's MoeBlockOss ope
 | Fail | Return an error if execution fails. Reset or reopen the session before continuing. |
 
 Report bytes transferred, resident weight size, workspace, host and device time. A successful single-layer test establishes only that layer and input format.
+
+## Compare two CPU processes
+
+Use a [supported dense checkpoint](models.md#run-the-c-decoder-with-real-weights) on a local disk. Run these commands from the repository root after installing the dependencies listed there. The second command runs four short prompts through each layout. The third lets you ask your own question.
+
+```sh
+python engine/oss/build.py --native
+python tools/compare_split.py ../qwen --first 0 --layers 12
+echo "What is the capital of Italy?" | python -m runtime --native small ../qwen --partition block 0 12 --ask small
+```
+
+With no partition, the C decoder runs in one process. With a partition, both processes read the same local checkpoint and load disjoint sets of tensors. No weights cross the pipe. Each side reserves space for the attention cache of its own layers. The first layer is numbered zero.
+
+* `ffn 0 12` gives the second process the feed-forward networks of layers 0 through 11. The host still runs attention in every layer. Each of the 12 networks requires one round trip per batch.
+* `block 0 12` moves the same 12 layers in full, including attention and its cache. A batch crosses the boundary once in each direction.
+
+The [comparison](../tools/compare_split.py) checks every generated token and every raw score at each prediction against the single-process run. It also checks the traffic counters against the token counts. A prompt travels in batches of up to four tokens. Decoding uses one token at a time. Both split modes matched all eight runs on the [two tested revisions](models.md#check-model-switching), with a 2,048-token context limit.
+
+| Model, four prompts each | Data round trips, FFN → block | Total pipe bytes, FFN → block | Bytes moved from host to worker memory budget |
+|---|---:|---:|---:|
+| SmolLM2-135M | 888 → 74 | 10,604,432 → 883,952 | 59,010,048 |
+| Qwen2.5-0.5B | 756 → 63 | 15,347,408 → 1,279,200 | 69,276,672 |
+
+Pipe bytes include vectors and headers in both directions, one greeting and four resets. The memory column counts the change in assigned BF16 weights and C workspace. For Qwen this is 44,110,848 bytes of weights and 25,165,824 bytes of cache. The host releases the same amount. Python objects, operating system buffers and process overhead are outside this calculation.
+
+These measurements cover local data transfer and exact output on two small dense models. They give no speed estimate for an accelerator or a large mixture of experts. A larger block can reduce traffic only if its weights and cache fit on the receiving device. The [expert test](#two-full-width-cases) exercises a separate interface.

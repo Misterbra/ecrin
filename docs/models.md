@@ -46,6 +46,8 @@ The [C code](../engine/oss/dense.h) runs every layer, maintains the key/value ca
 
 This implementation supports only the two tested dense layouts and their default single-turn chat formats. It limits a request to 2,048 tokens including up to 96 new tokens. It uses greedy decoding and applies the Qwen checkpoint's 1.1 repetition penalty. The separate mixture-of-experts tests exercise a different architecture.
 
+To send part of the calculation to a second local process, [compare two CPU processes](hardware.md#compare-two-cpu-processes). The optional `--partition` setting applies to every model in the native session.
+
 ### Verify with a second implementation
 
 This optional check also requires PyTorch and Transformers. Run it once per folder. For Qwen include its original `generation_config.json`.

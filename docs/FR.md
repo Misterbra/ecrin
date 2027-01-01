@@ -10,7 +10,7 @@
 |---|---|---|
 | Choix du modèle | Sur PC, Transformers et PyTorch ont exécuté SmolLM2, Qwen2.5 puis SmolLM2. Essai réussi en direct et via le serveur de Transformers. | Refaire l’aller-retour entre deux modèles avec différents moteurs locaux. |
 | Moteur C | Quatre questions par IA. Les huit suites de jetons correspondent exactement à celles de Transformers. | [Refaire les essais](models.md#verify-with-a-second-implementation) sur un ordinateur ARM64. |
-| Partage du calcul | Deux programmes sur le même PC donnent les mêmes prédictions que la version locale sur un petit exemple. | Comparer les lectures en mémoire, puis mesurer le calcul sur un accélérateur physique. |
+| Partage du calcul | Sur PC, un ou deux programmes donnent les mêmes scores pour les huit essais sur SmolLM2 et Qwen2.5. | Mesurer les échanges et le temps de calcul sur un accélérateur physique. |
 | Appareil portable | Le visuel montre le concept. | Faire fonctionner hors ligne un modèle entraîné d’au moins 70 milliards de paramètres, puis un deuxième modèle compatible. |
 
 Pour aider avec un simple PC, lancez `python -m unittest discover -s runtime -v` à la racine du dépôt. Python 3.11 ou plus récent suffit. Le test utilise un serveur simulé. Avec deux modèles disponibles sur un serveur local, utilisez la [vérification du changement de modèle](models.md#check-model-switching). Une [première contribution](../ROADMAP.md#pick-a-first-task) peut se limiter à un résultat reproductible en français.
@@ -25,6 +25,14 @@ python -m runtime --native petit ../smol --native autre ../qwen --check-switch p
 ```
 
 Le C calcule la réponse. Python ouvre les fichiers et pilote la boucle. Tokenizers convertit le texte en jetons et inversement. Le mode `--cpu` conserve Transformers comme référence pour la comparaison.
+
+### Tester le partage sur le PC
+
+```sh
+python tools/compare_split.py ../qwen --first 0 --layers 12
+```
+
+Sur les quatre questions posées à Qwen2.5, confier 12 couches entières au deuxième programme ramène les échanges de 756 à 63 allers-retours. Les réponses restent identiques. Le deuxième programme prend en charge 69,3 Mo de poids et de mémoire de calcul de plus. Le premier en prend autant de moins. Ces [mesures](hardware.md#compare-two-cpu-processes) portent sur les échanges. Il reste à mesurer la vitesse sur un accélérateur.
 
 ## Utiliser un moteur existant
 

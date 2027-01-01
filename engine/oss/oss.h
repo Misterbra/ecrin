@@ -81,5 +81,23 @@ int oss_dense_reset(void *space);
 int oss_dense_eval(void *space, const uint32_t *ids, uint32_t count);
 const float *oss_dense_logits(const void *space);
 uint32_t oss_dense_position(const void *space);
+
+/* Partition one contiguous interval. Mode 1 delegates feed-forward projections
+   only. Mode 2 delegates complete layers and their keys and values. The rest
+   stays on the host. A missing tensor must be represented by {NULL, 0}.
+   Each direction carries 'elements' FP32 values (batch x width). The callback
+   completes synchronously. A failed transfer invalidates the host session. */
+enum { OSS_DENSE_FFN=1, OSS_DENSE_BLOCK=2 };
+typedef int (*OssDenseCall)(uint32_t pos, uint32_t layer, uint32_t batch,
+                            uint32_t elements, const float *in, float *out);
+uint64_t oss_dense_slice_memory(uint32_t profile, uint32_t cap, uint32_t mode,
+                                uint32_t first, uint32_t layers, uint32_t worker);
+int oss_dense_slice_open(void *space, uint64_t bytes, uint32_t profile, uint32_t cap,
+                         const OssBlob *parts, uint32_t count, float penalty,
+                         uint32_t mode, uint32_t first, uint32_t layers, uint32_t worker);
+int oss_dense_slice_eval(void *space, const uint32_t *ids, uint32_t count, OssDenseCall call);
+int oss_dense_slice_run(void *space, uint32_t pos, uint32_t layer, uint32_t batch,
+                        uint32_t elements, const float *in, float *out);
+
 #endif
 #endif

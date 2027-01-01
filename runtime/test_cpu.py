@@ -14,6 +14,26 @@ class TestCPU(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.directory = Path(tmp.name)
 
+    def test_dropped_worker_cleanup_cannot_hide_original_error(self):
+        from runtime.dense import DenseCPU
+        from unittest.mock import patch, Mock
+        import threading
+
+        worker = Mock()
+        worker.generate.side_effect = EOFError("closed worker")
+        worker.close.side_effect = OSError("closed pipe")
+        engine = object.__new__(DenseCPU)
+        engine._active = ("x", worker)
+        engine._lock = threading.Lock()
+        engine.paths = {"x": self.directory}
+        engine.plan = object()
+        with patch.object(LocalCPU, "_activate", side_effect=AssertionError):
+            with self.assertRaisesRegex(EngineError, "split"):
+                engine.ask("x", "Test")
+        self.assertIsNone(engine._active)
+        worker.close.assert_called_once()
+        engine.close()
+
     def test_native_config_only_accepts_supported_models(self):
         from runtime.dense import profile_for
 

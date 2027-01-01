@@ -10,7 +10,7 @@
 |---|---|---|
 | Local chat | SmolLM2 → Qwen2.5 → SmolLM2 worked on a PC CPU with Transformers, directly and through [its local server](docs/models.md#use-transformers-serve). | Reproduce switching across different servers and model families. |
 | C inference | [Eight short checks](docs/models.md#verify-with-a-second-implementation) matched Transformers on two trained dense models. The full-width mixture of experts uses synthetic weights. | Repeat the checks on ARM64. Compare one trained mixture-of-experts layer against an independent implementation. |
-| Split computation | Two local processes reproduce the single-process predictions on small fixtures. | Run the same inputs on a physical accelerator and account for transfers. |
+| Split computation | [Two CPU processes](docs/hardware.md#compare-two-cpu-processes) reproduced the raw scores of SmolLM2 and Qwen2.5 with both partitions. The miniature expert tests also pass. | Verify a trained expert layer on a physical accelerator. Measure memory, transfers and elapsed time. |
 | Portable inference | We have a concept and a target of 70B or larger mixture-of-experts models. | Demonstrate a complete trained model running offline on the device. Measure memory, sustained speed and output quality. |
 
 GPT-OSS-120B is one test case. A successful test of one layer does not establish that the full checkpoint fits, runs or meets a speed target.
