@@ -4,6 +4,8 @@ Issues and pull requests in English or French are welcome. A single reproducible
 
 ## First run
 
+To help with model selection or local chat, run `python -m unittest discover -s runtime -v` with Python 3.11 or newer. See the [adapter guide](docs/models.md).
+
 Use 64-bit CPython 3.11 or 3.12 and Clang with a native linker. The tested host is Windows x64 with Clang 19 and LLD. Linux x86-64, Linux ARM64 and Apple Silicon have native build paths that still need independent machine reports. For a minimal run, NumPy is enough. The text tests use `regex`. Optional tokenizer cross-checks use `tiktoken` if present.
 
 ```sh
@@ -33,6 +35,7 @@ Use `git diff --cached --stat` and review the diff before sending it. Remove per
 
 | Interest | Starting point | Useful result |
 |---|---|---|
+| Local engines | [Model interface](runtime/local.py) | A second working engine with a reproducible model selection test |
 | C or SIMD | [Projection](engine/oss/layer/avx2.h) | Accuracy and timings for one alternative kernel |
 | ARM | [NEON](engine/oss/arm/mxfp4.h) | Native ARM64 results, compiler version and CPU model |
 | Memory scheduling | [Residency experiment](engine/oss/layer/residency.py) | A new policy evaluated against both existing policies on identical routes |

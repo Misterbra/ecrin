@@ -4,13 +4,28 @@
 
 # Écrin
 
-**An open C inference engine for small computers.** Our goal is to run a large mixture-of-experts model offline in a device about the size of a portable drive. The enclosure above is a digital concept.
+**Run local models through a common interface and work on how large models fit on small computers.** Our goal is a portable, offline AI device about the size of an external drive. The image shows a digital concept.
 
-[Guide français](docs/FR.md) · [Run a benchmark](docs/benchmarks.md) · [Try an accelerator](docs/hardware.md) · [Contribute](CONTRIBUTING.md)
+You can connect an existing local engine, try a small trained model on a CPU, or help split the work of a larger model between processors. The C engine provides a reference for the last task. GPT-OSS-120B is one test case. The interface lets you choose a different model.
+
+[Guide français](docs/FR.md) · [Connect a model](docs/models.md) · [Run a benchmark](docs/benchmarks.md) · [Try an accelerator](docs/hardware.md) · [Contribute](CONTRIBUTING.md)
+
+## Ask a model on your computer
+
+If you already run a compatible chat server, replace 8000 with its local port. Choose a model ID from the first command for the second one.
+
+```sh
+python -m runtime --port 8000
+echo "What is the capital of France?" | python -m runtime --port 8000 --ask my-model
+```
+
+This client needs only Python 3.11 or newer. You can also [use a small checkpoint directly](docs/models.md#run-a-small-local-checkpoint-directly) with PyTorch and Transformers. Model files stay outside this repository.
+
+## Split one calculation
 
 A useful first question is how much work can stay close to the weights. In one GPT-OSS-120B layer, a router picks four of 128 experts. Those four experts occupy **52,945,920 bytes** in the reference layout. The input and result of the experimental half-precision interface together occupy **11,792 bytes**. If the weights already fit on a device, only the small tensors need to cross the link for this operation. The tests let you measure the trade-offs.
 
-## Try it
+## Run the C checks without a model
 
 Use 64-bit CPython 3.11 or newer, NumPy and Clang. Windows x64 also needs LLD. If needed, use the [pinned Python dependencies](requirements.txt) in a virtual environment. From the repository root, run
 
@@ -32,6 +47,7 @@ Look for `outputs_checked` equal to 5760, `local_remote_equal` equal to true and
 
 | Component | Available evidence |
 |---|---|
+| [Local model selection](docs/models.md) | A trained SmolLM2-135M-Instruct checkpoint ran on a PC CPU. Server selection and error handling use loopback fixtures. |
 | [Model reader](engine/oss/host/reader.py) and [tokenizer](engine/oss/text/codec.py) | Synthetic Safetensors files, BPE tables and Harmony message tests |
 | [C11 decoder](engine/oss/oss.c) | Attention, KV cache, routing and next-token predictions on a miniature model |
 | [Experts](engine/oss/layer) | GPT-OSS-120B tensor dimensions, synthetic MXFP4 weights and independent FP64 checks |
@@ -42,6 +58,7 @@ End-to-end generation from the trained 120B checkpoint and sustained performance
 
 ## Where a contribution helps
 
+- **People with a local model** can try switching between two IDs and report which server and model formats worked. See the [adapter guide](docs/models.md#contribute-an-adapter).
 - **ARM developers** can run the same projection with NEON and report accuracy and timings on real hardware.
 - **Inference engineers** can try a different expert placement policy on the same router decisions.
 - **Accelerator owners** can run two fixed inputs through a device backend and compare the results with the [reference protocol](engine/oss/craft/PROTOCOL.md).

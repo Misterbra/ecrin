@@ -2,9 +2,22 @@
 
 [Accueil](../README.md) · [Mesures](benchmarks.md) · [Contribuer](../CONTRIBUTING.md)
 
-Écrin est un moteur de calcul en C. Notre objectif est de faire tourner un grand modèle localement dans un appareil de la taille d’un disque dur portable. L’image de présentation montre une maquette numérique.
+Écrin permet de choisir un modèle local et de lui poser une question. Son moteur de référence en C sert à essayer différentes façons de partager le calcul entre processeurs. À terme, nous voulons faire fonctionner de grands modèles hors ligne dans un appareil de la taille d’un disque dur portable. L’image de présentation montre une maquette numérique.
 
-## Premier essai
+## Utiliser un moteur existant
+
+Si un serveur de discussion compatible fonctionne déjà sur votre ordinateur, indiquez son port et choisissez le nom exact d’un modèle proposé par la première commande.
+
+```sh
+python -m runtime --port 8000
+echo "Bonjour" | python -m runtime --port 8000 --ask mon-modele
+```
+
+Pour changer de modèle, remplacez son nom. Pour changer de moteur, indiquez le port du nouveau service compatible. Vérifiez que le moteur choisi travaille hors ligne avant d’envoyer des données privées. On peut aussi [ouvrir un petit modèle local](models.md) avec Transformers et PyTorch.
+
+La taille seule ne garantit aucune compatibilité. Chaque moteur doit comprendre le format et les calculs du modèle choisi. GPT-OSS-120B est un cas d’étude pour le partage du calcul.
+
+## Tester le code en C sans télécharger de modèle
 
 Il faut Python 64 bits, NumPy, Clang et, sous Windows x64, LLD. Les [versions Python de référence](../requirements.txt) correspondent au banc d’essai. Depuis la racine du dépôt, lancer
 

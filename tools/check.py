@@ -51,6 +51,7 @@ def main():
             parser.error(f"{dependency} missing. See requirements.txt.")
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
     python("engine/oss/build.py", *([] if args.cross else ["--native"]))
+    python("-m", "unittest", "discover", "-s", "runtime")
     suite("tests")
     suite("layer", "test_craft.py")
     suite("layer", "test_route.py")
