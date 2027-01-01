@@ -5,7 +5,7 @@ import json
 import sys
 
 from .cpu import LocalCPU
-from .local import Engine, EngineError
+from .local import Engine, EngineError, TransformersServer
 
 
 def check_switch(engine, first, second):
@@ -53,8 +53,14 @@ def main():
         action="append",
         help="Register a trusted small Transformers checkpoint for local CPU execution",
     )
-    parser.add_argument(
+    server = parser.add_mutually_exclusive_group()
+    server.add_argument(
         "--loaded", action="store_true", help="Require a loaded status from the server"
+    )
+    server.add_argument(
+        "--transformers-server",
+        action="store_true",
+        help="Use explicit revisions for a local Transformers Serve endpoint",
     )
     action = parser.add_mutually_exclusive_group()
     action.add_argument(
@@ -69,14 +75,16 @@ def main():
     args = parser.parse_args()
     if args.check_switch and args.check_switch[0] == args.check_switch[1]:
         parser.error("Choose two distinct model IDs")
-    if args.cpu and args.loaded:
-        parser.error("--loaded requires --port")
+    if args.cpu and (args.loaded or args.transformers_server):
+        parser.error("Server options require --port")
     try:
         if args.cpu:
             models = dict(args.cpu)
             if len(models) != len(args.cpu):
                 parser.error("Choose a different ID for each folder")
             engine = LocalCPU(models)
+        elif args.transformers_server:
+            engine = TransformersServer(args.port)
         else:
             engine = Engine(args.port, require_loaded=args.loaded)
     except ValueError:

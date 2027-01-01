@@ -10,7 +10,7 @@ You can connect an existing local engine, try a small trained model on a CPU, or
 
 [Roadmap](ROADMAP.md) · [First tasks](ROADMAP.md#pick-a-first-task) · [Guide français](docs/FR.md) · [Connect a model](docs/models.md) · [Run a benchmark](docs/benchmarks.md) · [Try an accelerator](docs/hardware.md) · [Contribute](CONTRIBUTING.md)
 
-**Try it on a PC.** We switched from SmolLM2 to Qwen2.5 and back in one process. [Run the check](docs/models.md#check-model-switching) or [get started with Python alone](ROADMAP.md#start-with-python). A full 70B+ model running on a portable device is still a goal.
+**Try it on a PC.** We switched from SmolLM2 to Qwen2.5 and back on a CPU, both directly and through [Transformers Serve](docs/models.md#use-transformers-serve). Transformers and PyTorch generated the answers. [Run the check](docs/models.md#check-model-switching) or [get started with Python alone](ROADMAP.md#start-with-python). A full 70B+ model running on a portable device is still a goal.
 
 ## Ask a model on your computer
 

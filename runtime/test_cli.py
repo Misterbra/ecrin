@@ -30,6 +30,76 @@ class Commands(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), {"models": ["test/model"]})
 
+    def test_transformers_lists_canonical_revisions_only_when_requested(self):
+        default = "org/a"
+        other = "org/b@release-1"
+        rows = inventory({"id": default}, {"id": other})
+        with endpoint(rows, rows) as (port, _):
+            standard = execute("--port", str(port))
+            result = execute("--port", str(port), "--transformers-server")
+        self.assertEqual(json.loads(standard.stdout)["models"], [default, other])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            json.loads(result.stdout)["models"], [default + "@main", other]
+        )
+
+    def test_transformers_requests_the_exact_returned_revision(self):
+        ids = ("org/a@main", "org/b@release-1")
+        rows = inventory({"id": "org/a"}, {"id": ids[1]})
+        first, second = [dict(ANSWER, model=name) for name in ids]
+        with endpoint(rows, rows, first, rows, second, rows, first) as (port, calls):
+            result = execute(
+                "--port", str(port), "--transformers-server", "--check-switch", *ids
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["identity"], "server_reported")
+        sent = [body["model"] for method, _, body in calls if method == "POST"]
+        self.assertEqual(sent, [*ids, ids[0]])
+
+    def test_transformers_does_not_accept_a_revision_switch(self):
+        rows = inventory({"id": "org/a"}, {"id": "org/b"})
+        for name in ("org/a", "org/b@main", "org/a@other"):
+            with endpoint(rows, dict(ANSWER, model=name)) as (port, _):
+                result = execute(
+                    "--port",
+                    str(port),
+                    "--transformers-server",
+                    "--ask",
+                    "org/a@main",
+                    question="Test",
+                )
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(json.loads(result.stdout), {"error": "invalid"})
+        with endpoint(rows, dict(ANSWER, model="org/a@main")) as (port, _):
+            result = execute("--port", str(port), "--ask", "org/a", question="Test")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(json.loads(result.stdout), {"error": "invalid"})
+
+    def test_transformers_canonical_list_is_bounded_and_unique(self):
+        rows = inventory(
+            *(
+                {"id": name}
+                for name in (
+                    "org/a",
+                    "org/a@main",
+                    "@main",
+                    "org/b@",
+                    "x" * 256,
+                    "org/c@dev",
+                )
+            )
+        )
+        with endpoint(rows) as (port, _):
+            result = execute("--port", str(port), "--transformers-server")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            json.loads(result.stdout)["models"], ["org/a@main", "org/c@dev"]
+        )
+
+    def test_transformers_requires_server_mode(self):
+        for args in (["--cpu", "a", "path"], ["--port", "85", "--loaded"]):
+            self.assertEqual(execute(*args, "--transformers-server").returncode, 2)
+
     def test_ask_with_stdin(self):
         with endpoint(READY, ANSWER) as (port, calls):
             result = execute(

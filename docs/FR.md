@@ -8,7 +8,7 @@
 
 | Étape | Ce qu’on sait déjà | Prochain résultat utile |
 |---|---|---|
-| Choix du modèle | Sur PC, on est passé de SmolLM2 à Qwen2.5, puis on a rechargé SmolLM2. | Refaire l’aller-retour entre deux modèles avec différents moteurs locaux. |
+| Choix du modèle | Sur PC, Transformers et PyTorch ont exécuté SmolLM2, Qwen2.5 puis SmolLM2. Essai réussi en direct et via le serveur de Transformers. | Refaire l’aller-retour entre deux modèles avec différents moteurs locaux. |
 | Partage du calcul | Deux programmes sur le même PC donnent les mêmes prédictions que la version locale sur un petit exemple. | Comparer les lectures en mémoire, puis mesurer le calcul sur un accélérateur physique. |
 | Appareil portable | Le visuel montre le concept. | Faire fonctionner hors ligne un modèle entraîné d’au moins 70 milliards de paramètres, puis un deuxième modèle compatible. |
 
@@ -22,6 +22,8 @@ Si un serveur de discussion compatible fonctionne déjà sur votre ordinateur, i
 python -m runtime --port 8000
 echo "Bonjour" | python -m runtime --port 8000 --ask mon-modele
 ```
+
+Avec [Transformers Serve 5.5.0](models.md#use-transformers-serve), ajoutez `--transformers-server` aux deux commandes. Reprenez le nom complet affiché par la première commande, y compris `@main` pour la version par défaut. Le moteur de référence en C a ses propres tests.
 
 Pour changer de modèle, remplacez son nom. Pour changer de moteur, indiquez le port du nouveau service compatible. Vérifiez que le moteur choisi travaille hors ligne avant d’envoyer des données privées. On peut aussi [ouvrir un petit modèle local](models.md) avec Transformers et PyTorch.
 

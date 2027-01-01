@@ -13,11 +13,24 @@ echo "What is the capital of France?" | python -m runtime --port 8000 --ask my-m
 
 The [client](../runtime/local.py) uses the Python standard library. The request goes to `127.0.0.1` on the chosen port. It never follows redirects or consults a proxy. Check the service's own network and logging settings before sending private text. Some third-party servers can fetch a model on demand or forward requests elsewhere. Use an isolated local service with those features disabled for offline work.
 
-- The client checks `GET /v1/models` before each request. It sends a question only if the exact ID is present. If the server exposes a status, the client requires `status.value` to equal `loaded`.
+- The client checks `GET /v1/models` before each request. It sends a question only if the exact ID appears in the selected adapter’s list. If the server exposes a status, the client requires `status.value` to equal `loaded`.
 - Use `--loaded` for servers that always publish load state. It excludes rows without that field and filters out non-chat model types.
 - The client posts a single user message to `/v1/chat/completions`. It reads the first assistant message's text and ignores tool calls and separate reasoning fields. It expects a non-streaming response.
 - A missing model, changed model ID, redirect, failed request or empty answer produces an error. There is no implicit fallback or retry. The client never invokes a load, unload or update endpoint.
 - Inputs are limited to 8,192 characters and responses to 1 MiB. The request asks for at most 512 generated tokens. These are client limits, independent of the model's context limit.
+
+## Use Transformers Serve
+
+With an existing local instance of [Transformers Serve 5.5.0](https://github.com/huggingface/transformers/blob/v5.5.0/src/transformers/cli/serving/model_manager.py), include `--transformers-server` when you list models, ask a question or check a round trip. Use the complete IDs returned by the first command. Substitute your own port and names.
+
+```sh
+python -m runtime --port 8000 --transformers-server
+python -m runtime --port 8000 --transformers-server --check-switch org/a@main org/b@main
+```
+
+This server lists the default revision as `org/a` and reports `org/a@main` when answering. The adapter makes the default revision explicit in the list and sends that exact ID. An explicit revision such as `org/b@release` stays unchanged. A different ID in a response still fails the check. A branch name identifies the server's selection. To reproduce a run, also record the checkpoint commit.
+
+On a PC CPU we used the same two local checkpoints in two ways. Transformers and PyTorch ran both experiments. The first loaded the files directly. The second sent requests to Transformers Serve over loopback. SmolLM2‑135M‑Instruct → Qwen2.5‑0.5B‑Instruct → SmolLM2‑135M‑Instruct succeeded in both. The C reference engine has a separate test suite.
 
 ## Run a small local checkpoint directly
 

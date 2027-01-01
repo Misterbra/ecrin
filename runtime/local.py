@@ -152,3 +152,20 @@ class Engine:
         if "model" not in result:
             reply["model_confirmed"] = False
         return reply
+
+
+class TransformersServer(Engine):
+    """Use the same explicit revision for listing, sending and verifying an ID."""
+
+    def models(self):
+        # Transformers Serve 5.5 lists a default branch as "org/name" but
+        # reports "org/name@main" on completion. Never relax the reply check.
+        result = []
+        for raw in super().models():
+            name, marker, revision = raw.partition("@")
+            if not _model(name) or (marker and not _model(revision)):
+                continue
+            canonical = raw if marker else raw + "@main"
+            if _model(canonical):
+                result.append(canonical)
+        return list(dict.fromkeys(result))

@@ -8,7 +8,7 @@
 
 | Stage | What works | Evidence still needed |
 |---|---|---|
-| Local chat | SmolLM2 → Qwen2.5 → SmolLM2 worked on a PC CPU. The client can request an exact ID from a local service. | Reproduce switching across different servers and model families. |
+| Local chat | SmolLM2 → Qwen2.5 → SmolLM2 worked on a PC CPU with Transformers, directly and through [its local server](docs/models.md#use-transformers-serve). | Reproduce switching across different servers and model families. |
 | C inference | A miniature decoder and a full-width mixture of four experts out of 128 pass reference checks on synthetic inputs. | Match a trained layer against an independent implementation. |
 | Split computation | Two local processes reproduce the single-process predictions on small fixtures. | Run the same inputs on a physical accelerator and account for transfers. |
 | Portable inference | We have a concept and a target of 70B or larger mixture-of-experts models. | Demonstrate a complete trained model running offline on the device. Measure memory, sustained speed and output quality. |
